@@ -1,0 +1,31 @@
+PAKET GITHUB PAGES - FERY CREDITH
+
+File yang disediakan:
+- index.html
+- manifest.webmanifest
+- service-worker.js
+- PETUNJUK.txt
+
+File logo logo-fery-credith.png sudah ada di repositori GitHub Anda, sehingga paket ini merujuknya dari root repositori. Jangan hapus atau ubah nama file logo tersebut.
+
+LANGKAH:
+1. Ekstrak ZIP ini di komputer.
+2. Buka repositori GitHub: sbudiprastio-star/fery-credith-assets
+3. Unggah index.html, manifest.webmanifest, service-worker.js, dan PETUNJUK.txt ke root repositori (sejajar dengan logo-fery-credith.png).
+4. Jika diminta, pilih Commit changes.
+5. Buka Settings > Pages.
+6. Pada Build and deployment pilih Deploy from a branch.
+7. Pilih Branch: main dan Folder: /(root), lalu Save.
+8. Tunggu hingga GitHub Pages aktif. Alamat yang diharapkan:
+   https://sbudiprastio-star.github.io/fery-credith-assets/
+9. Buka alamat tersebut di Chrome Android. Setelah halaman terbuka, buka menu ⋮ lalu pilih Install app / Tambahkan ke layar utama.
+10. Hapus pintasan lama yang menuju script.google.com agar tidak tertukar.
+
+BACKEND:
+Halaman GitHub Pages memuat Web App Apps Script yang sudah ada:
+https://script.google.com/macros/s/AKfycbzZOOq7yVlIL0p8f8YSJ9Vt7xttlHXBapLnp89szWgBD44dPhchEwhhZguYdDqLlB3F/exec
+
+Data dan fungsi aplikasi tetap menggunakan Google Apps Script. Jangan menghapus atau mengubah deployment Apps Script yang sedang dipakai.
+
+CATATAN TEKNIS:
+PWA shell berada di GitHub Pages (HTTPS), dengan manifest dan service worker pada origin yang sama. Aplikasi Apps Script dimuat di dalam iframe. Jika iframe kosong atau meminta login, periksa izin deployment Apps Script dan akses akun Google. Jangan masukkan data penting sebelum memastikan aplikasi berjalan normal.

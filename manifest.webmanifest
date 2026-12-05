@@ -1,0 +1,20 @@
+{
+  "id": "./",
+  "name": "Fery Credith - Aplikasi Kredit Barang",
+  "short_name": "Fery Credith",
+  "description": "Aplikasi Kredit Barang Fery Credith",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#eff6ff",
+  "theme_color": "#1d4ed8",
+  "icons": [
+    {
+      "src": "./logo-fery-credith.png",
+      "sizes": "692x692",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
+}
