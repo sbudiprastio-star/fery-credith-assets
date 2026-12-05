@@ -1,45 +1,1054 @@
-<!doctype html>
+<!DOCTYPE html>
+<html>
+  <head>
+    <base target="_top">
+  </head>
+  <body>
+    <!DOCTYPE html>
 <html lang="id">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#1d4ed8">
-  <meta name="description" content="Fery Credith - Aplikasi Kredit Barang">
-  <link rel="manifest" href="./manifest.webmanifest">
-  <link rel="icon" type="image/png" href="./logo-fery-credith.png">
-  <link rel="apple-touch-icon" href="./logo-fery-credith.png">
+  <meta charset="UTF-8">
   <title>Fery Credith - Aplikasi Kredit Barang</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
+  <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
   <style>
-    * { box-sizing: border-box; }
-    html, body { margin:0; width:100%; height:100%; overflow:hidden; background:#eff6ff; }
-    #app { position:fixed; inset:0; width:100%; height:100%; border:0; background:#fff; }
-    #loading { position:fixed; inset:0; display:flex; align-items:center; justify-content:center;
-      flex-direction:column; gap:12px; background:#eff6ff; color:#1d4ed8; font:600 15px Arial,sans-serif; z-index:2; }
-    #loading img { width:100px; height:100px; object-fit:contain; border-radius:18px; }
-    #error { display:none; max-width:90%; text-align:center; line-height:1.5; }
+    @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap');
+    body { font-family: 'Plus Jakarta Sans', sans-serif; }
+    .loader {
+      border: 3px solid #dbeafe;
+      border-top: 3px solid #2563eb;
+      border-radius: 50%;
+      width: 24px;
+      height: 24px;
+      animation: spin 0.8s linear infinite;
+    }
+    @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+    .brand-title-stroke {
+      color: #0b5ed7;
+      -webkit-text-stroke: 0.4px #084298;
+    }
   </style>
 </head>
-<body>
-  <div id="loading">
-    <img src="./logo-fery-credith.png" alt="Logo Fery Credith">
-    <div>Membuka Fery Credith…</div>
-    <div id="error">Jika aplikasi tidak terbuka, periksa koneksi internet lalu muat ulang.</div>
+<body class="bg-slate-50 text-slate-800 min-h-screen">
+
+  <div id="loadingOverlay" class="fixed inset-0 bg-white/80 backdrop-blur-sm z-50 hidden flex-col items-center justify-center">
+    <div class="loader mb-3" style="width: 40px; height: 40px; border-width: 4px;"></div>
+    <p class="text-blue-700 font-semibold text-sm">Memproses data ke Google Sheets...</p>
   </div>
-  <iframe id="app" title="Fery Credith" src="https://script.google.com/macros/s/AKfycbzZOOq7yVlIL0p8f8YSJ9Vt7xttlHXBapLnp89szWgBD44dPhchEwhhZguYdDqLlB3F/exec" allow="clipboard-read; clipboard-write; fullscreen"></iframe>
+
+  <!-- LAYAR KUNCI -->
+  <div id="lockScreen" class="fixed inset-0 bg-gradient-to-br from-blue-700 via-blue-600 to-blue-800 z-40 flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-2xl max-w-md w-full p-7 text-center border border-blue-100">
+      <div class="flex flex-col items-center justify-center mb-4" id="lockLogoContainer"></div>
+      <p class="text-slate-500 text-sm mt-1 mb-5">Masukkan password untuk mengakses catatan kredit</p>
+
+      <form onsubmit="handleLogin(event)" class="space-y-4">
+        <input type="password" id="loginPassInput" required placeholder="Masukkan Password..."
+          class="w-full px-4 py-3 rounded-xl border border-blue-200 focus:outline-none focus:ring-2 focus:ring-blue-600 text-center text-lg tracking-widest font-bold text-slate-800">
+        <p id="loginError" class="text-red-500 text-xs font-semibold hidden">Password salah! Silakan coba lagi.</p>
+        <button type="submit" id="btnLogin"
+          class="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 rounded-xl shadow-lg shadow-blue-600/30 transition flex items-center justify-center gap-2">
+          <i class="fas fa-unlock"></i> Buka Aplikasi
+        </button>
+      </form>
+
+      <div id="defaultPassHint" class="mt-5 p-3 bg-blue-50 border border-blue-100 rounded-xl text-xs text-blue-700 hidden">
+        Password bawaan: <strong>1234</strong> (Dapat diubah di menu atas setelah masuk)
+      </div>
+    </div>
+  </div>
+
+  <!-- KONTEN UTAMA -->
+  <div id="mainApp" class="hidden">
+    <header class="bg-gradient-to-r from-blue-700 to-blue-600 text-white shadow-lg sticky top-0 z-30">
+      <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3 flex flex-wrap items-center justify-between gap-4">
+        <div class="flex items-center gap-3 bg-white text-slate-800 px-3.5 py-2 rounded-2xl shadow">
+          <div id="headerLogoContainer" class="flex items-center gap-3"></div>
+        </div>
+
+        <div class="flex items-center gap-2 flex-wrap">
+          <button onclick="tampilkanHutangku()"
+            class="bg-amber-400 hover:bg-amber-500 text-amber-950 font-bold px-3 py-2 rounded-xl text-sm shadow transition flex items-center gap-2">
+            <i class="fas fa-wallet"></i> Hutangku
+          </button>
+          <button onclick="openModal('modalTambah')"
+            class="bg-white text-blue-700 hover:bg-blue-50 font-bold px-4 py-2 rounded-xl text-sm shadow transition flex items-center gap-2">
+            <i class="fas fa-plus-circle"></i> Kredit Baru
+          </button>
+          <button onclick="exportXlsx()"
+            class="bg-blue-800/60 hover:bg-blue-800 text-white border border-blue-400/40 font-semibold px-3 py-2 rounded-xl text-sm transition flex items-center gap-1.5">
+            <i class="fas fa-file-excel"></i> Export XLSX
+          </button>
+          <label class="cursor-pointer bg-blue-800/60 hover:bg-blue-800 text-white border border-blue-400/40 font-semibold px-3 py-2 rounded-xl text-sm transition flex items-center gap-1.5"
+            title="Upload file gambar logo Anda">
+            <i class="fas fa-image"></i> Ganti Logo
+            <input type="file" id="logoFileInput" accept="image/*" class="hidden" onchange="handleLogoUpload(event)">
+          </label>
+          <button onclick="openModal('modalPassword')"
+            class="bg-blue-800/60 hover:bg-blue-800 text-white border border-blue-400/40 font-semibold px-3 py-2 rounded-xl text-sm transition flex items-center gap-1.5"
+            title="Ganti Password">
+            <i class="fas fa-key"></i> Password
+          </button>
+          <button onclick="lockApp()"
+            class="bg-red-500/90 hover:bg-red-600 text-white font-semibold px-3 py-2 rounded-xl text-sm transition flex items-center gap-1.5"
+            title="Kunci Aplikasi">
+            <i class="fas fa-lock"></i>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <main id="dashboardMain" class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-5">
+        <div class="bg-white rounded-2xl p-5 border border-blue-100 shadow-sm">
+          <div class="flex justify-between items-start">
+            <div>
+              <p class="text-xs font-bold uppercase tracking-wider text-blue-600">Saldo / Pemasukan Setor</p>
+              <h2 id="statSaldo" class="text-2xl sm:text-3xl font-extrabold text-slate-900 mt-1">Rp 0</h2>
+            </div>
+            <div class="w-11 h-11 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center text-lg">
+              <i class="fas fa-wallet"></i>
+            </div>
+          </div>
+          <div class="mt-4">
+            <div class="flex justify-between text-xs text-slate-500 mb-1">
+              <span>Rasio Pelunasan</span>
+              <span id="statPersen" class="font-bold text-blue-600">0%</span>
+            </div>
+            <div class="w-full bg-blue-100 rounded-full h-2">
+              <div id="statProgress" class="bg-blue-600 h-2 rounded-full transition-all duration-500" style="width: 0%"></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="bg-white rounded-2xl p-5 border border-blue-100 shadow-sm">
+          <div class="flex justify-between items-start">
+            <div>
+              <p class="text-xs font-bold uppercase tracking-wider text-slate-500">Jumlah Utang Pelanggan</p>
+              <h2 id="statTotalKredit" class="text-2xl sm:text-3xl font-extrabold text-slate-900 mt-1">Rp 0</h2>
+            </div>
+            <div class="w-11 h-11 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center text-lg">
+              <i class="fas fa-shopping-bag"></i>
+            </div>
+          </div>
+          <p class="text-xs text-slate-500 mt-4">
+            Total dari <span id="statJumlahPelanggan" class="font-bold text-blue-700">0</span> transaksi kredit barang
+          </p>
+        </div>
+
+        <div class="bg-white rounded-2xl p-5 border border-blue-100 shadow-sm">
+          <div class="flex justify-between items-start">
+            <div>
+              <p class="text-xs font-bold uppercase tracking-wider text-amber-600">Total Sisa Hutang</p>
+              <h2 id="statSisaHutang" class="text-2xl sm:text-3xl font-extrabold text-slate-900 mt-1">Rp 0</h2>
+            </div>
+            <div class="w-11 h-11 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center text-lg">
+              <i class="fas fa-hourglass-half"></i>
+            </div>
+          </div>
+          <p class="text-xs text-slate-500 mt-4">
+            <span id="statBelumLunas" class="font-bold text-amber-600">0</span> tagihan aktif belum lunas
+          </p>
+        </div>
+      </div>
+
+      <div class="bg-white rounded-2xl p-4 border border-blue-100 shadow-sm flex flex-col sm:flex-row gap-3 justify-between items-center">
+        <div class="relative w-full sm:w-80">
+          <i class="fas fa-search absolute left-3.5 top-3 text-slate-400 text-sm"></i>
+          <input type="text" id="searchInput" oninput="renderTable()" placeholder="Cari nama kustomer atau barang..."
+            class="w-full pl-10 pr-4 py-2 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-600 text-sm">
+        </div>
+        <div class="flex items-center gap-2 w-full sm:w-auto">
+          <select id="filterStatus" onchange="renderTable()"
+            class="w-full sm:w-auto px-4 py-2 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-600 text-sm font-medium text-slate-700 bg-white">
+            <option value="ALL">Semua Status</option>
+            <option value="BELUM">Belum Lunas</option>
+            <option value="LUNAS">Sudah Lunas</option>
+          </select>
+          <button onclick="fetchData()" class="px-3 py-2 rounded-xl border border-blue-200 text-blue-600 hover:bg-blue-50 text-sm" title="Refresh Data">
+            <i class="fas fa-sync-alt"></i>
+          </button>
+        </div>
+      </div>
+
+      <div class="bg-white rounded-2xl border border-blue-100 shadow-sm overflow-hidden">
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse">
+            <thead>
+              <tr class="bg-blue-600 text-white text-xs uppercase tracking-wider">
+                <th class="py-3.5 px-4 font-bold">Nama Kustomer</th>
+                <th class="py-3.5 px-4 font-bold">Barang & Tgl</th>
+                <th class="py-3.5 px-4 font-bold text-right">Utang Kredit</th>
+                <th class="py-3.5 px-4 font-bold text-right">Pemasukan/Setor</th>
+                <th class="py-3.5 px-4 font-bold text-right">Sisa Hutang</th>
+                <th class="py-3.5 px-4 font-bold text-center">Status</th>
+                <th class="py-3.5 px-4 font-bold text-center">Aksi</th>
+              </tr>
+            </thead>
+            <tbody id="tableBody" class="divide-y divide-slate-100 text-sm"></tbody>
+          </table>
+        </div>
+      </div>
+    </main>
+
+    <!-- MENU HUTANG PRIBADI -->
+    <section id="sectionHutangku" class="hidden max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-5">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 class="text-2xl font-extrabold text-slate-900"><i class="fas fa-wallet text-amber-500 mr-2"></i>Hutangku</h2>
+          <p class="text-sm text-slate-500 mt-1">Catatan utang pribadi kepada orang atau pihak lain.</p>
+        </div>
+        <div class="flex gap-2">
+          <button onclick="kembaliDashboard()" class="px-3 py-2 rounded-xl border border-slate-300 text-slate-700 text-sm font-semibold"><i class="fas fa-arrow-left mr-1"></i> Dashboard</button>
+          <button onclick="openModal('modalTambahHutang')" class="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-sm font-bold"><i class="fas fa-plus mr-1"></i> Catat Utang</button>
+        </div>
+      </div>
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <div class="bg-white rounded-2xl p-4 border border-amber-100 shadow-sm"><p class="text-xs font-bold text-slate-500 uppercase">Total Utang</p><div id="hutangTotal" class="text-xl font-extrabold mt-1">Rp 0</div></div>
+        <div class="bg-white rounded-2xl p-4 border border-amber-100 shadow-sm"><p class="text-xs font-bold text-slate-500 uppercase">Sudah Dibayar</p><div id="hutangDibayar" class="text-xl font-extrabold text-emerald-600 mt-1">Rp 0</div></div>
+        <div class="bg-white rounded-2xl p-4 border border-amber-100 shadow-sm"><p class="text-xs font-bold text-slate-500 uppercase">Sisa Utang</p><div id="hutangSisa" class="text-xl font-extrabold text-amber-600 mt-1">Rp 0</div></div>
+      </div>
+      <div class="bg-white rounded-2xl border border-amber-100 shadow-sm overflow-hidden">
+        <div class="p-4 border-b border-slate-100 flex flex-wrap gap-2 justify-between items-center">
+          <input id="searchHutang" oninput="renderHutangku()" class="w-full sm:w-80 px-3 py-2 border border-slate-200 rounded-xl text-sm" placeholder="Cari nama pemberi utang / keperluan...">
+          <button onclick="fetchData()" class="px-3 py-2 border border-amber-200 text-amber-700 rounded-xl text-sm"><i class="fas fa-sync-alt mr-1"></i> Refresh</button>
+        </div>
+        <div class="overflow-x-auto">
+          <table class="w-full text-left text-sm">
+            <thead class="bg-amber-500 text-white"><tr>
+              <th class="p-3">Kepada / Pemberi Utang</th><th class="p-3">Keperluan</th><th class="p-3 text-right">Total</th><th class="p-3 text-right">Dibayar</th><th class="p-3 text-right">Sisa</th><th class="p-3 text-center">Aksi</th>
+            </tr></thead>
+            <tbody id="hutangTableBody" class="divide-y divide-slate-100"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <!-- MODAL TAMBAH HUTANG PRIBADI -->
+  <div id="modalTambahHutang" class="fixed inset-0 bg-slate-900/50 z-40 hidden items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-lg w-full shadow-2xl overflow-hidden">
+      <div class="bg-amber-500 text-white px-6 py-4 flex justify-between"><h3 class="font-bold"><i class="fas fa-wallet mr-2"></i>Catat Utang Pribadi</h3><button onclick="closeModal('modalTambahHutang')"><i class="fas fa-times"></i></button></div>
+      <form onsubmit="submitHutangPribadi(event)" class="p-6 space-y-3">
+        <div><label class="block text-xs font-bold mb-1">Nama orang / pihak yang memberi pinjaman *</label><input id="hpNama" required class="w-full p-3 border rounded-xl text-sm" placeholder="Nama pemberi pinjaman"></div>
+        <div><label class="block text-xs font-bold mb-1">No. HP / WhatsApp</label><input id="hpTelepon" class="w-full p-3 border rounded-xl text-sm" placeholder="Nomor kontak"></div>
+        <div><label class="block text-xs font-bold mb-1">Keperluan / Keterangan *</label><input id="hpKeperluan" required class="w-full p-3 border rounded-xl text-sm" placeholder="Contoh: pinjaman modal / kebutuhan"></div>
+        <div class="grid grid-cols-2 gap-3">
+          <div><label class="block text-xs font-bold mb-1">Tanggal *</label><input id="hpTanggal" type="date" required class="w-full p-3 border rounded-xl text-sm"></div>
+          <div><label class="block text-xs font-bold mb-1">Jumlah Utang (Rp) *</label><input id="hpJumlah" type="number" min="1" required class="w-full p-3 border rounded-xl text-sm" placeholder="0"></div>
+        </div>
+        <div><label class="block text-xs font-bold mb-1">Catatan</label><textarea id="hpCatatan" class="w-full p-3 border rounded-xl text-sm" rows="2"></textarea></div>
+        <div class="flex justify-end gap-2 pt-2"><button type="button" onclick="closeModal('modalTambahHutang')" class="px-4 py-2 border rounded-xl text-sm">Batal</button><button class="px-4 py-2 bg-amber-500 text-white rounded-xl font-bold text-sm">Simpan Utang</button></div>
+      </form>
+    </div>
+  </div>
+
+  <div id="modalBayarHutang" class="fixed inset-0 bg-slate-900/50 z-40 hidden items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-md w-full shadow-2xl overflow-hidden">
+      <div class="bg-emerald-600 text-white px-6 py-4 flex justify-between"><h3 class="font-bold">Catat Pembayaran Utang</h3><button onclick="closeModal('modalBayarHutang')"><i class="fas fa-times"></i></button></div>
+      <form onsubmit="submitBayarHutang(event)" class="p-6 space-y-3">
+        <input id="hpBayarId" type="hidden">
+        <p id="hpBayarNama" class="font-bold text-slate-800"></p><p class="text-sm text-slate-500">Sisa utang: <strong id="hpBayarSisa"></strong></p>
+        <div><label class="block text-xs font-bold mb-1">Tanggal pembayaran</label><input id="hpBayarTanggal" type="date" required class="w-full p-3 border rounded-xl text-sm"></div>
+        <div><label class="block text-xs font-bold mb-1">Nominal pembayaran (Rp)</label><input id="hpBayarNominal" type="number" min="1" required class="w-full p-3 border rounded-xl text-sm"></div>
+        <div><label class="block text-xs font-bold mb-1">Keterangan</label><input id="hpBayarKet" class="w-full p-3 border rounded-xl text-sm" placeholder="Cicilan / pelunasan"></div>
+        <div class="flex justify-end gap-2"><button type="button" onclick="closeModal('modalBayarHutang')" class="px-4 py-2 border rounded-xl text-sm">Batal</button><button class="px-4 py-2 bg-emerald-600 text-white rounded-xl text-sm font-bold">Simpan Pembayaran</button></div>
+      </form>
+    </div>
+  </div>
+
+  <div id="modalRiwayatHutang" class="fixed inset-0 bg-slate-900/50 z-40 hidden items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-md w-full shadow-2xl overflow-hidden">
+      <div class="bg-blue-600 text-white px-6 py-4 flex justify-between"><h3 id="hpRiwayatTitle" class="font-bold">Riwayat Pembayaran</h3><button onclick="closeModal('modalRiwayatHutang')"><i class="fas fa-times"></i></button></div>
+      <div id="hpRiwayatList" class="max-h-96 overflow-y-auto divide-y"></div>
+      <div class="p-4 text-right"><button onclick="closeModal('modalRiwayatHutang')" class="px-4 py-2 bg-blue-600 text-white rounded-xl text-sm">Tutup</button></div>
+    </div>
+  </div>
+
+  <!-- MODAL TAMBAH KREDIT -->
+  <div id="modalTambah" class="fixed inset-0 bg-slate-900/50 backdrop-blur-xs z-40 hidden items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-lg w-full shadow-2xl border border-blue-100 overflow-hidden">
+      <div class="bg-blue-600 text-white px-6 py-4 flex justify-between items-center">
+        <h3 class="font-bold text-lg"><i class="fas fa-plus-circle mr-2"></i>Tambah Kredit Pelanggan</h3>
+        <button onclick="closeModal('modalTambah')" class="text-blue-100 hover:text-white"><i class="fas fa-times"></i></button>
+      </div>
+      <form onsubmit="submitTransaksi(event)" class="p-6 space-y-4">
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">Nama Kustomer *</label>
+            <input type="text" id="inNama" required placeholder="Contoh: Budi Santoso"
+              class="w-full px-3.5 py-2 rounded-xl border border-slate-300 focus:ring-2 focus:ring-blue-600 focus:outline-none text-sm">
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">No. HP / WhatsApp</label>
+            <input type="text" id="inTelp" placeholder="0812..."
+              class="w-full px-3.5 py-2 rounded-xl border border-slate-300 focus:ring-2 focus:ring-blue-600 focus:outline-none text-sm">
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">Nama Barang *</label>
+            <input type="text" id="inBarang" required placeholder="Contoh: Kulkas 2 Pintu"
+              class="w-full px-3.5 py-2 rounded-xl border border-slate-300 focus:ring-2 focus:ring-blue-600 focus:outline-none text-sm">
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">Tanggal Kredit</label>
+            <input type="date" id="inTanggal" required
+              class="w-full px-3.5 py-2 rounded-xl border border-slate-300 focus:ring-2 focus:ring-blue-600 focus:outline-none text-sm">
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">Jumlah Utang Kredit (Rp) *</label>
+            <input type="number" id="inHarga" required min="1" oninput="hitungPreviewSisa()" placeholder="0"
+              class="w-full px-3.5 py-2 rounded-xl border border-slate-300 focus:ring-2 focus:ring-blue-600 focus:outline-none text-sm font-bold">
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">Setoran Awal / DP (Rp)</label>
+            <input type="number" id="inDp" min="0" value="0" oninput="hitungPreviewSisa()"
+              class="w-full px-3.5 py-2 rounded-xl border border-slate-300 focus:ring-2 focus:ring-blue-600 focus:outline-none text-sm font-bold text-blue-700">
+          </div>
+        </div>
+
+        <div class="bg-blue-50 border border-blue-100 rounded-xl p-3 flex justify-between items-center">
+          <span class="text-xs font-bold text-blue-800">Estimasi Sisa Hutang:</span>
+          <span id="previewSisa" class="text-base font-extrabold text-blue-700">Rp 0</span>
+        </div>
+
+        <div>
+          <label class="block text-xs font-bold text-slate-700 mb-1">Catatan / Tenor</label>
+          <input type="text" id="inCatatan" placeholder="Contoh: Cicilan 6x tiap tanggal 5"
+            class="w-full px-3.5 py-2 rounded-xl border border-slate-300 focus:ring-2 focus:ring-blue-600 focus:outline-none text-sm">
+        </div>
+
+        <div class="flex justify-end gap-2 pt-2">
+          <button type="button" onclick="closeModal('modalTambah')" class="px-4 py-2 rounded-xl border border-slate-300 text-slate-600 font-semibold text-sm hover:bg-slate-50">Batal</button>
+          <button type="submit" class="px-5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-sm shadow">Simpan Transaksi</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL SETORAN -->
+  <div id="modalSetor" class="fixed inset-0 bg-slate-900/50 backdrop-blur-xs z-40 hidden items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-md w-full shadow-2xl border border-blue-100 overflow-hidden">
+      <div class="bg-blue-600 text-white px-6 py-4 flex justify-between items-center">
+        <h3 class="font-bold text-lg"><i class="fas fa-hand-holding-usd mr-2"></i>Setoran / Pembayaran</h3>
+        <button onclick="closeModal('modalSetor')" class="text-blue-100 hover:text-white"><i class="fas fa-times"></i></button>
+      </div>
+      <form onsubmit="submitSetoran(event)" class="p-6 space-y-4">
+        <input type="hidden" id="setorIdTrans">
+        <div class="bg-blue-50 p-3.5 rounded-xl border border-blue-100 space-y-1">
+          <p id="setorNamaPelanggan" class="font-bold text-blue-900 text-base">-</p>
+          <p id="setorNamaBarang" class="text-xs text-slate-600">-</p>
+          <div class="pt-2 flex justify-between text-xs border-t border-blue-200/60 mt-2">
+            <span class="text-slate-600">Sisa Hutang Saat Ini:</span>
+            <span id="setorSisaLabel" class="font-extrabold text-amber-600 text-sm">Rp 0</span>
+          </div>
+        </div>
+
+        <div>
+          <div class="flex justify-between items-center mb-1">
+            <label class="block text-xs font-bold text-slate-700">Nominal Setoran (Rp) *</label>
+            <button type="button" onclick="isiLunas()" class="text-xs font-bold text-blue-600 hover:underline">Bayar Lunas</button>
+          </div>
+          <input type="number" id="setorNominal" required min="1"
+            class="w-full px-3.5 py-2.5 rounded-xl border border-blue-300 focus:ring-2 focus:ring-blue-600 focus:outline-none text-base font-extrabold text-blue-700">
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">Tanggal Setor</label>
+            <input type="date" id="setorTanggal" required
+              class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm">
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">Keterangan</label>
+            <input type="text" id="setorKet" placeholder="Cicilan ke-..."
+              class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm">
+          </div>
+        </div>
+
+        <div class="flex justify-end gap-2 pt-2">
+          <button type="button" onclick="closeModal('modalSetor')" class="px-4 py-2 rounded-xl border border-slate-300 text-slate-600 font-semibold text-sm">Batal</button>
+          <button type="submit" class="px-5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-sm shadow">Simpan Setoran</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL RIWAYAT -->
+  <div id="modalRiwayat" class="fixed inset-0 bg-slate-900/50 backdrop-blur-xs z-40 hidden items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-lg w-full shadow-2xl border border-blue-100 overflow-hidden">
+      <div class="bg-blue-600 text-white px-6 py-4 flex justify-between items-center">
+        <h3 class="font-bold text-lg"><i class="fas fa-history mr-2"></i>Riwayat Setoran</h3>
+        <button onclick="closeModal('modalRiwayat')" class="text-blue-100 hover:text-white"><i class="fas fa-times"></i></button>
+      </div>
+      <div class="p-6">
+        <div class="mb-4">
+          <h4 id="riwayatTitle" class="font-bold text-slate-800 text-base">-</h4>
+          <p id="riwayatSub" class="text-xs text-slate-500">-</p>
+        </div>
+        <div id="riwayatList" class="max-h-72 overflow-y-auto divide-y divide-slate-100 border border-slate-200 rounded-xl"></div>
+        <div class="mt-4 flex justify-end">
+          <button onclick="closeModal('modalRiwayat')" class="px-5 py-2 rounded-xl bg-blue-600 text-white font-bold text-sm">Tutup</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL PASSWORD -->
+  <div id="modalPassword" class="fixed inset-0 bg-slate-900/50 backdrop-blur-xs z-40 hidden items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-md w-full shadow-2xl border border-blue-100 overflow-hidden">
+      <div class="bg-blue-600 text-white px-6 py-4 flex justify-between items-center">
+        <h3 class="font-bold text-lg"><i class="fas fa-key mr-2"></i>Ganti Password Aplikasi</h3>
+        <button onclick="closeModal('modalPassword')" class="text-blue-100 hover:text-white"><i class="fas fa-times"></i></button>
+      </div>
+      <form onsubmit="submitGantiPassword(event)" class="p-6 space-y-4">
+        <div>
+          <label class="block text-xs font-bold text-slate-700 mb-1">Password Lama</label>
+          <input type="password" id="oldPassInput" required
+            class="w-full px-3.5 py-2 rounded-xl border border-slate-300 focus:ring-2 focus:ring-blue-600 focus:outline-none text-sm">
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-slate-700 mb-1">Password Baru (Minimal 4 karakter)</label>
+          <input type="password" id="newPassInput" required minlength="4"
+            class="w-full px-3.5 py-2 rounded-xl border border-slate-300 focus:ring-2 focus:ring-blue-600 focus:outline-none text-sm">
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-slate-700 mb-1">Konfirmasi Password Baru</label>
+          <input type="password" id="confirmPassInput" required minlength="4"
+            class="w-full px-3.5 py-2 rounded-xl border border-slate-300 focus:ring-2 focus:ring-blue-600 focus:outline-none text-sm">
+        </div>
+        <p id="passChangeMsg" class="text-xs font-semibold hidden"></p>
+        <div class="flex justify-end gap-2 pt-2">
+          <button type="button" onclick="closeModal('modalPassword')" class="px-4 py-2 rounded-xl border border-slate-300 text-slate-600 font-semibold text-sm">Batal</button>
+          <button type="submit" class="px-5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-sm shadow">Simpan Password</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <script>
-    const frame = document.getElementById('app');
-    frame.addEventListener('load', () => {
-      document.getElementById('loading').style.display = 'none';
-    });
-    setTimeout(() => {
-      document.getElementById('error').style.display = 'block';
-    }, 12000);
-    if ('serviceWorker' in navigator) {
-      window.addEventListener('load', () => {
-        navigator.serviceWorker.register('./service-worker.js')
-          .catch(err => console.error('Service worker:', err));
+    let allTransaksi = [];
+    let currentSisaMax = 0;
+    let allHutangPribadi = [];
+    let currentHutangSisa = 0;
+    const LOGO_STORAGE_KEY = 'fery_credith_custom_logo_v1';
+
+    const BULAN_ID = [
+      'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
+      'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'
+    ];
+
+    const formatTanggalBiasa = function(tglStr) {
+      if (!tglStr) return '-';
+      const match = String(tglStr).trim().match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
+      if (match) {
+        const tahun = Number(match[1]);
+        const bulanIdx = Number(match[2]) - 1;
+        const hari = Number(match[3]);
+        if (bulanIdx >= 0 && bulanIdx < 12) {
+          return hari + ' ' + BULAN_ID[bulanIdx] + ' ' + tahun;
+        }
+      }
+      const d = new Date(tglStr);
+      if (!isNaN(d.getTime())) {
+        return d.getDate() + ' ' + BULAN_ID[d.getMonth()] + ' ' + d.getFullYear();
+      }
+      return String(tglStr);
+    };
+
+    const DEFAULT_LOGO_SVG =
+      '<svg width="42" height="42" viewBox="0 0 120 120" xmlns="http://www.w3.org/2000/svg" aria-label="Logo Fery Credith">' +
+        '<path fill="#384db8" d="M36 96 C28 96 24 89 27 81 C30 73 41 67 48 63 C39 58 34 49 38 37 C43 22 61 13 78 16 C88 18 96 24 105 26 C100 35 90 40 77 41 C66 42 57 45 53 52 C63 51 74 49 85 45 C80 54 69 61 56 64 C51 73 48 82 45 90 C43 94 40 96 36 96 Z M41 81 C43 76 45 72 48 68 C42 71 38 75 37 79 C36 82 39 83 41 81 Z"/>' +
+      '</svg>';
+
+    function renderBrandLogo() {
+      const savedLogo = localStorage.getItem(LOGO_STORAGE_KEY);
+      const iconHtml = savedLogo
+        ? '<img src="' + savedLogo + '" alt="Logo Fery Credith" class="w-11 h-11 object-contain rounded-lg">'
+        : DEFAULT_LOGO_SVG;
+
+      const headerHtml =
+        iconHtml +
+        '<div class="leading-tight">' +
+          '<div class="text-base sm:text-lg font-extrabold brand-title-stroke">Fery Credith</div>' +
+          '<div class="text-[10px] text-slate-700 font-semibold">Jl. Kalen tungtung no. 3 Kedawung</div>' +
+          '<div class="text-[10px] text-slate-600 font-bold">085721218141</div>' +
+        '</div>';
+
+      const lockHtml =
+        '<div class="flex flex-col items-center">' +
+          (savedLogo
+            ? '<img src="' + savedLogo + '" alt="Logo Fery Credith" class="w-24 h-24 object-contain mb-2">'
+            : '<div class="w-20 h-20 flex items-center justify-center mb-1">' + DEFAULT_LOGO_SVG.replace('width="42" height="42"', 'width="76" height="76"') + '</div>') +
+          '<h1 class="text-2xl font-extrabold brand-title-stroke">Fery Credith</h1>' +
+          '<p class="text-xs text-slate-700 font-semibold mt-0.5">Jl. Kalen tungtung no. 3 Kedawung</p>' +
+          '<p class="text-xs text-slate-600 font-bold">085721218141</p>' +
+        '</div>';
+
+      document.getElementById('headerLogoContainer').innerHTML = headerHtml;
+      document.getElementById('lockLogoContainer').innerHTML = lockHtml;
+    }
+
+    function handleLogoUpload(event) {
+      const file = event.target.files && event.target.files[0];
+      if (!file) return;
+      if (file.size > 1500000) {
+        alert('Ukuran file logo maksimal 1.5 MB.');
+        return;
+      }
+      const reader = new FileReader();
+      reader.onload = function(e) {
+        try {
+          localStorage.setItem(LOGO_STORAGE_KEY, e.target.result);
+          renderBrandLogo();
+          alert('Logo berhasil diperbarui!');
+        } catch (err) {
+          alert('Gagal menyimpan logo ke browser: ' + err.message);
+        }
+      };
+      reader.readAsDataURL(file);
+    }
+
+    const formatRp = function(angka) {
+      return 'Rp ' + Number(angka || 0).toLocaleString('id-ID');
+    };
+
+    const setTodayDate = function() {
+      const now = new Date();
+      const yyyy = now.getFullYear();
+      const mm = String(now.getMonth() + 1).padStart(2, '0');
+      const dd = String(now.getDate()).padStart(2, '0');
+      const today = yyyy + '-' + mm + '-' + dd;
+      document.getElementById('inTanggal').value = today;
+      document.getElementById('setorTanggal').value = today;
+    };
+
+    const setLoading = function(state) {
+      const el = document.getElementById('loadingOverlay');
+      if (state) {
+        el.classList.remove('hidden');
+        el.classList.add('flex');
+      } else {
+        el.classList.add('hidden');
+        el.classList.remove('flex');
+      }
+    };
+
+    window.onload = function() {
+      renderBrandLogo();
+      setTodayDate();
+      document.getElementById('hpTanggal').value = tanggalHariIni();
+      fetchData();
+    };
+
+    function fetchData() {
+      setLoading(true);
+      google.script.run
+        .withSuccessHandler(function(res) {
+          setLoading(false);
+          allTransaksi = res.transaksi || [];
+          allHutangPribadi = res.hutangPribadi || [];
+          renderHutangku();
+          if (res.isDefaultPass) {
+            document.getElementById('defaultPassHint').classList.remove('hidden');
+          } else {
+            document.getElementById('defaultPassHint').classList.add('hidden');
+          }
+          updateDashboard();
+          renderTable();
+        })
+        .withFailureHandler(function(err) {
+          setLoading(false);
+          alert('Gagal memuat data: ' + err.message);
+        })
+        .getAppData();
+    }
+
+    function handleLogin(e) {
+      e.preventDefault();
+      const pass = document.getElementById('loginPassInput').value;
+      const btn = document.getElementById('btnLogin');
+      btn.disabled = true;
+      btn.innerHTML = '<div class="loader"></div> Memeriksa...';
+
+      google.script.run
+        .withSuccessHandler(function(isValid) {
+          btn.disabled = false;
+          btn.innerHTML = '<i class="fas fa-unlock"></i> Buka Aplikasi';
+          if (isValid) {
+            document.getElementById('loginError').classList.add('hidden');
+            document.getElementById('loginPassInput').value = '';
+            document.getElementById('lockScreen').classList.add('hidden');
+            document.getElementById('mainApp').classList.remove('hidden');
+          } else {
+            document.getElementById('loginError').classList.remove('hidden');
+          }
+        })
+        .verifyPassword(pass);
+    }
+
+    function lockApp() {
+      document.getElementById('mainApp').classList.add('hidden');
+      document.getElementById('lockScreen').classList.remove('hidden');
+      document.getElementById('loginPassInput').focus();
+    }
+
+    function updateDashboard() {
+      let totalUtang = 0;
+      let totalSaldoSetor = 0;
+      let totalSisa = 0;
+      let belumLunasCount = 0;
+
+      allTransaksi.forEach(function(t) {
+        totalUtang += Number(t.hargaKredit);
+        totalSaldoSetor += Number(t.totalSetor);
+        totalSisa += Number(t.sisaHutang);
+        if (Number(t.sisaHutang) > 0) belumLunasCount++;
       });
+
+      const persen = totalUtang > 0 ? Math.round((totalSaldoSetor / totalUtang) * 100) : 0;
+
+      document.getElementById('statSaldo').textContent = formatRp(totalSaldoSetor);
+      document.getElementById('statTotalKredit').textContent = formatRp(totalUtang);
+      document.getElementById('statSisaHutang').textContent = formatRp(totalSisa);
+      document.getElementById('statJumlahPelanggan').textContent = allTransaksi.length;
+      document.getElementById('statBelumLunas').textContent = belumLunasCount;
+      document.getElementById('statPersen').textContent = persen + '%';
+      document.getElementById('statProgress').style.width = persen + '%';
+    }
+
+    function renderTable() {
+      const keyword = document.getElementById('searchInput').value.toLowerCase();
+      const statusFilter = document.getElementById('filterStatus').value;
+      const tbody = document.getElementById('tableBody');
+
+      const filtered = allTransaksi.filter(function(t) {
+        const matchText = t.namaKustomer.toLowerCase().includes(keyword) || t.namaBarang.toLowerCase().includes(keyword);
+        const isLunas = Number(t.sisaHutang) === 0;
+        if (statusFilter === 'LUNAS' && !isLunas) return false;
+        if (statusFilter === 'BELUM' && isLunas) return false;
+        return matchText;
+      });
+
+      if (filtered.length === 0) {
+        tbody.innerHTML =
+          '<tr>' +
+            '<td colspan="7" class="py-12 text-center text-slate-400">' +
+              '<i class="fas fa-folder-open text-3xl mb-2 text-blue-200 block"></i>' +
+              'Belum ada data transaksi kredit yang sesuai.' +
+            '</td>' +
+          '</tr>';
+        return;
+      }
+
+      tbody.innerHTML = filtered.map(function(t) {
+        const isLunas = Number(t.sisaHutang) === 0;
+        const badge = isLunas
+          ? '<span class="px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-100 text-emerald-700">Lunas</span>'
+          : '<span class="px-2.5 py-1 rounded-full text-xs font-bold bg-amber-100 text-amber-700">Cicilan</span>';
+
+        const setorBtn = !isLunas
+          ? '<button onclick="openSetor(\'' + t.id + '\')" class="px-2.5 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shadow-xs" title="Input Setoran">+ Setor</button>'
+          : '';
+
+        return (
+          '<tr class="hover:bg-blue-50/50 transition">' +
+            '<td class="py-3.5 px-4">' +
+              '<div class="font-bold text-slate-900">' + t.namaKustomer + '</div>' +
+              '<div class="text-xs text-slate-400">' + (t.telepon || '-') + '</div>' +
+            '</td>' +
+            '<td class="py-3.5 px-4">' +
+              '<div class="font-semibold text-blue-800">' + t.namaBarang + '</div>' +
+              '<div class="text-xs text-slate-400">' + formatTanggalBiasa(t.tanggal) + (t.catatan ? ' • ' + t.catatan : '') + '</div>' +
+            '</td>' +
+            '<td class="py-3.5 px-4 text-right font-semibold text-slate-700">' + formatRp(t.hargaKredit) + '</td>' +
+            '<td class="py-3.5 px-4 text-right font-bold text-blue-600">' + formatRp(t.totalSetor) + '</td>' +
+            '<td class="py-3.5 px-4 text-right font-extrabold ' + (isLunas ? 'text-emerald-600' : 'text-amber-600') + '">' + formatRp(t.sisaHutang) + '</td>' +
+            '<td class="py-3.5 px-4 text-center">' + badge + '</td>' +
+            '<td class="py-3.5 px-4 text-center">' +
+              '<div class="flex items-center justify-center gap-1.5">' +
+                setorBtn +
+                '<button onclick="openRiwayat(\'' + t.id + '\')" class="p-1.5 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-600 text-xs" title="Riwayat Setoran"><i class="fas fa-history"></i></button>' +
+                '<button onclick="hapusData(\'' + t.id + '\', \'' + t.namaKustomer.replace(/'/g, '') + '\')" class="p-1.5 rounded-lg bg-red-50 hover:bg-red-100 text-red-600 text-xs" title="Hapus"><i class="fas fa-trash"></i></button>' +
+              '</div>' +
+            '</td>' +
+          '</tr>'
+        );
+      }).join('');
+    }
+
+
+    function tampilkanHutangku() {
+      document.getElementById('dashboardMain').classList.add('hidden');
+      document.getElementById('sectionHutangku').classList.remove('hidden');
+      renderHutangku();
+    }
+
+    function kembaliDashboard() {
+      document.getElementById('sectionHutangku').classList.add('hidden');
+      document.getElementById('dashboardMain').classList.remove('hidden');
+    }
+
+    function renderHutangku() {
+      const tbody = document.getElementById('hutangTableBody');
+      if (!tbody) return;
+      let total = 0, dibayar = 0, sisa = 0;
+      allHutangPribadi.forEach(h => {
+        total += Number(h.jumlahUtang) || 0;
+        dibayar += Number(h.totalBayar) || 0;
+        sisa += Number(h.sisaUtang) || 0;
+      });
+      document.getElementById('hutangTotal').textContent = formatRp(total);
+      document.getElementById('hutangDibayar').textContent = formatRp(dibayar);
+      document.getElementById('hutangSisa').textContent = formatRp(sisa);
+      const q = (document.getElementById('searchHutang').value || '').toLowerCase();
+      const list = allHutangPribadi.filter(h =>
+        String(h.namaPemberi || '').toLowerCase().includes(q) ||
+        String(h.keperluan || '').toLowerCase().includes(q)
+      );
+      if (!list.length) {
+        tbody.innerHTML = '<tr><td colspan="6" class="p-8 text-center text-slate-400">Belum ada catatan utang pribadi.</td></tr>';
+        return;
+      }
+      tbody.innerHTML = list.map(h => {
+        const lunas = Number(h.sisaUtang) <= 0;
+        const safeId = String(h.id).replace(/'/g, '');
+        const safeNama = String(h.namaPemberi || '').replace(/'/g, '');
+        return '<tr class="hover:bg-amber-50/40">' +
+          '<td class="p-3"><div class="font-bold">' + h.namaPemberi + '</div><div class="text-xs text-slate-400">' + (h.telepon || '-') + ' • ' + formatTanggalBiasa(h.tanggal) + '</div></td>' +
+          '<td class="p-3">' + h.keperluan + (h.catatan ? '<div class="text-xs text-slate-400">' + h.catatan + '</div>' : '') + '</td>' +
+          '<td class="p-3 text-right font-semibold">' + formatRp(h.jumlahUtang) + '</td>' +
+          '<td class="p-3 text-right text-emerald-600 font-semibold">' + formatRp(h.totalBayar) + '</td>' +
+          '<td class="p-3 text-right font-extrabold ' + (lunas ? 'text-emerald-600' : 'text-amber-600') + '">' + formatRp(h.sisaUtang) + '<div class="text-xs">' + (lunas ? 'Lunas' : 'Belum lunas') + '</div></td>' +
+          '<td class="p-3"><div class="flex justify-center gap-1">' +
+          (!lunas ? '<button onclick="bukaBayarHutang(\'' + safeId + '\')" class="px-2 py-1 rounded bg-emerald-600 text-white text-xs">Bayar</button>' : '') +
+          '<button onclick="lihatRiwayatHutang(\'' + safeId + '\')" class="p-2 rounded bg-blue-50 text-blue-600" title="Riwayat"><i class="fas fa-history"></i></button>' +
+          '<button onclick="hapusHutangPribadi(\'' + safeId + '\',\'' + safeNama + '\')" class="p-2 rounded bg-red-50 text-red-600" title="Hapus"><i class="fas fa-trash"></i></button>' +
+          '</div></td></tr>';
+      }).join('');
+    }
+
+    function tanggalHariIni() {
+      const d = new Date();
+      return d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0');
+    }
+
+    function submitHutangPribadi(e) {
+      e.preventDefault();
+      const payload = {
+        tanggal: document.getElementById('hpTanggal').value,
+        namaPemberi: document.getElementById('hpNama').value.trim(),
+        telepon: document.getElementById('hpTelepon').value.trim(),
+        keperluan: document.getElementById('hpKeperluan').value.trim(),
+        jumlahUtang: Number(document.getElementById('hpJumlah').value),
+        catatan: document.getElementById('hpCatatan').value.trim()
+      };
+      if (payload.jumlahUtang <= 0) return alert('Jumlah utang harus lebih dari nol.');
+      closeModal('modalTambahHutang'); setLoading(true);
+      google.script.run.withSuccessHandler(res => {
+        setLoading(false); allHutangPribadi = res.hutangPribadi || [];
+        renderHutangku(); e.target.reset(); document.getElementById('hpTanggal').value = tanggalHariIni();
+      }).withFailureHandler(err => { setLoading(false); alert('Gagal menyimpan utang: ' + err.message); }).addHutangPribadi(payload);
+    }
+
+    function bukaBayarHutang(id) {
+      const h = allHutangPribadi.find(x => x.id === id); if (!h) return;
+      currentHutangSisa = Number(h.sisaUtang) || 0;
+      document.getElementById('hpBayarId').value = h.id;
+      document.getElementById('hpBayarNama').textContent = h.namaPemberi + ' — ' + h.keperluan;
+      document.getElementById('hpBayarSisa').textContent = formatRp(currentHutangSisa);
+      document.getElementById('hpBayarNominal').value = '';
+      document.getElementById('hpBayarNominal').max = currentHutangSisa;
+      document.getElementById('hpBayarTanggal').value = tanggalHariIni();
+      document.getElementById('hpBayarKet').value = '';
+      openModal('modalBayarHutang');
+    }
+
+    function submitBayarHutang(e) {
+      e.preventDefault();
+      const payload = {
+        idHutang: document.getElementById('hpBayarId').value,
+        tanggal: document.getElementById('hpBayarTanggal').value,
+        nominal: Number(document.getElementById('hpBayarNominal').value),
+        keterangan: document.getElementById('hpBayarKet').value.trim()
+      };
+      if (payload.nominal <= 0 || payload.nominal > currentHutangSisa) return alert('Nominal pembayaran harus lebih dari nol dan tidak melebihi sisa utang.');
+      closeModal('modalBayarHutang'); setLoading(true);
+      google.script.run.withSuccessHandler(res => {
+        setLoading(false); allHutangPribadi = res.hutangPribadi || []; renderHutangku();
+      }).withFailureHandler(err => { setLoading(false); alert('Gagal mencatat pembayaran: ' + err.message); }).addPembayaranHutang(payload);
+    }
+
+    function lihatRiwayatHutang(id) {
+      const h = allHutangPribadi.find(x => x.id === id); if (!h) return;
+      document.getElementById('hpRiwayatTitle').textContent = 'Riwayat: ' + h.namaPemberi;
+      const list = document.getElementById('hpRiwayatList');
+      list.innerHTML = (!h.riwayat || !h.riwayat.length)
+        ? '<div class="p-6 text-center text-slate-400 text-sm">Belum ada pembayaran.</div>'
+        : h.riwayat.map(r => '<div class="p-3 flex justify-between gap-3"><div><div class="font-semibold text-sm">' + (r.keterangan || 'Pembayaran') + '</div><div class="text-xs text-slate-400">' + formatTanggalBiasa(r.tanggal) + '</div></div><div class="font-bold text-emerald-600">' + formatRp(r.nominal) + '</div></div>').join('');
+      openModal('modalRiwayatHutang');
+    }
+
+    function hapusHutangPribadi(id, nama) {
+      if (!confirm('Hapus catatan utang kepada "' + nama + '" beserta riwayat pembayarannya?')) return;
+      setLoading(true);
+      google.script.run.withSuccessHandler(res => {
+        setLoading(false); allHutangPribadi = res.hutangPribadi || []; renderHutangku();
+      }).withFailureHandler(err => { setLoading(false); alert('Gagal menghapus: ' + err.message); }).deleteHutangPribadi(id);
+    }
+
+    function hitungPreviewSisa() {
+      const harga = Number(document.getElementById('inHarga').value) || 0;
+      const dp = Number(document.getElementById('inDp').value) || 0;
+      const sisa = Math.max(harga - dp, 0);
+      document.getElementById('previewSisa').textContent = formatRp(sisa);
+    }
+
+    function submitTransaksi(e) {
+      e.preventDefault();
+      const payload = {
+        namaKustomer: document.getElementById('inNama').value.trim(),
+        telepon: document.getElementById('inTelp').value.trim(),
+        namaBarang: document.getElementById('inBarang').value.trim(),
+        tanggal: document.getElementById('inTanggal').value,
+        hargaKredit: Number(document.getElementById('inHarga').value),
+        dpAwal: Number(document.getElementById('inDp').value),
+        catatan: document.getElementById('inCatatan').value.trim()
+      };
+
+      closeModal('modalTambah');
+      setLoading(true);
+      google.script.run
+        .withSuccessHandler(function(res) {
+          setLoading(false);
+          allTransaksi = res.transaksi || [];
+          updateDashboard();
+          renderTable();
+          e.target.reset();
+          setTodayDate();
+          document.getElementById('previewSisa').textContent = 'Rp 0';
+        })
+        .withFailureHandler(function(err) {
+          setLoading(false);
+          alert('Gagal menyimpan: ' + err.message);
+        })
+        .addTransaksi(payload);
+    }
+
+    function openSetor(id) {
+      const item = allTransaksi.find(function(t) { return t.id === id; });
+      if (!item) return;
+
+      currentSisaMax = Number(item.sisaHutang);
+      document.getElementById('setorIdTrans').value = item.id;
+      document.getElementById('setorNamaPelanggan').textContent = item.namaKustomer;
+      document.getElementById('setorNamaBarang').textContent = item.namaBarang;
+      document.getElementById('setorSisaLabel').textContent = formatRp(currentSisaMax);
+      document.getElementById('setorNominal').value = '';
+      document.getElementById('setorNominal').max = currentSisaMax;
+      document.getElementById('setorKet').value = '';
+      setTodayDate();
+      openModal('modalSetor');
+    }
+
+    function isiLunas() {
+      document.getElementById('setorNominal').value = currentSisaMax;
+      document.getElementById('setorKet').value = 'Pelunasan';
+    }
+
+    function submitSetoran(e) {
+      e.preventDefault();
+      const payload = {
+        idTransaksi: document.getElementById('setorIdTrans').value,
+        nominal: Number(document.getElementById('setorNominal').value),
+        tanggal: document.getElementById('setorTanggal').value,
+        keterangan: document.getElementById('setorKet').value.trim()
+      };
+
+      closeModal('modalSetor');
+      setLoading(true);
+      google.script.run
+        .withSuccessHandler(function(res) {
+          setLoading(false);
+          allTransaksi = res.transaksi || [];
+          updateDashboard();
+          renderTable();
+        })
+        .withFailureHandler(function(err) {
+          setLoading(false);
+          alert('Gagal mencatat setoran: ' + err.message);
+        })
+        .addSetoran(payload);
+    }
+
+    function openRiwayat(id) {
+      const item = allTransaksi.find(function(t) { return t.id === id; });
+      if (!item) return;
+
+      document.getElementById('riwayatTitle').textContent = item.namaKustomer + ' - ' + item.namaBarang;
+      document.getElementById('riwayatSub').textContent = 'Total Utang: ' + formatRp(item.hargaKredit) + ' | Sisa: ' + formatRp(item.sisaHutang);
+
+      const listEl = document.getElementById('riwayatList');
+      if (!item.riwayat || item.riwayat.length === 0) {
+        listEl.innerHTML = '<div class="p-6 text-center text-xs text-slate-400">Belum ada riwayat setoran.</div>';
+      } else {
+        listEl.innerHTML = item.riwayat.map(function(r, idx) {
+          return (
+            '<div class="p-3.5 flex justify-between items-center hover:bg-slate-50">' +
+              '<div>' +
+                '<p class="text-xs font-bold text-slate-800">' + (r.keterangan || 'Setoran #' + (idx + 1)) + '</p>' +
+                '<p class="text-[11px] text-slate-400">' + formatTanggalBiasa(r.tanggal) + '</p>' +
+              '</div>' +
+              '<span class="font-extrabold text-sm text-blue-600">+ ' + formatRp(r.nominal) + '</span>' +
+            '</div>'
+          );
+        }).join('');
+      }
+      openModal('modalRiwayat');
+    }
+
+    function hapusData(id, nama) {
+      if (!confirm('Yakin ingin menghapus data kredit milik "' + nama + '"?')) return;
+      setLoading(true);
+      google.script.run
+        .withSuccessHandler(function(res) {
+          setLoading(false);
+          allTransaksi = res.transaksi || [];
+          updateDashboard();
+          renderTable();
+        })
+        .deleteTransaksi(id);
+    }
+
+    function submitGantiPassword(e) {
+      e.preventDefault();
+      const oldP = document.getElementById('oldPassInput').value;
+      const newP = document.getElementById('newPassInput').value;
+      const confP = document.getElementById('confirmPassInput').value;
+      const msgEl = document.getElementById('passChangeMsg');
+
+      if (newP !== confP) {
+        msgEl.textContent = 'Konfirmasi password baru tidak cocok!';
+        msgEl.className = 'text-xs font-semibold text-red-600 block';
+        return;
+      }
+
+      setLoading(true);
+      google.script.run
+        .withSuccessHandler(function(res) {
+          setLoading(false);
+          if (res.success) {
+            msgEl.textContent = res.message;
+            msgEl.className = 'text-xs font-semibold text-emerald-600 block';
+            document.getElementById('defaultPassHint').classList.add('hidden');
+            setTimeout(function() {
+              e.target.reset();
+              msgEl.classList.add('hidden');
+              closeModal('modalPassword');
+            }, 1200);
+          } else {
+            msgEl.textContent = res.message;
+            msgEl.className = 'text-xs font-semibold text-red-600 block';
+          }
+        })
+        .changePassword(oldP, newP);
+    }
+
+    // Export format .xlsx asli menggunakan SheetJS (fallback otomatis jika CDN diblokir)
+    function exportXlsx() {
+      if (allTransaksi.length === 0) {
+        alert('Tidak ada data untuk diekspor.');
+        return;
+      }
+
+      let totalUtang = 0;
+      let totalSetor = 0;
+      let totalSisa = 0;
+
+      const rowsData = allTransaksi.map(function(t, idx) {
+        const harga = Number(t.hargaKredit) || 0;
+        const setor = Number(t.totalSetor) || 0;
+        const sisa = Number(t.sisaHutang) || 0;
+        totalUtang += harga;
+        totalSetor += setor;
+        totalSisa += sisa;
+
+        return {
+          'No': idx + 1,
+          'ID': t.id,
+          'Tanggal': formatTanggalBiasa(t.tanggal),
+          'Nama Kustomer': t.namaKustomer,
+          'Telepon': t.telepon,
+          'Nama Barang': t.namaBarang,
+          'Jumlah Utang Kredit': harga,
+          'Pemasukan/Setor': setor,
+          'Sisa Hutang': sisa,
+          'Status': sisa === 0 ? 'Lunas' : 'Cicilan',
+          'Catatan': t.catatan || ''
+        };
+      });
+
+      rowsData.push({
+        'No': '',
+        'ID': '',
+        'Tanggal': '',
+        'Nama Kustomer': '',
+        'Telepon': '',
+        'Nama Barang': 'TOTAL',
+        'Jumlah Utang Kredit': totalUtang,
+        'Pemasukan/Setor': totalSetor,
+        'Sisa Hutang': totalSisa,
+        'Status': '',
+        'Catatan': ''
+      });
+
+      if (typeof XLSX !== 'undefined') {
+        const worksheet = XLSX.utils.json_to_sheet(rowsData);
+        const workbook = XLSX.utils.book_new();
+        XLSX.utils.book_append_sheet(workbook, worksheet, 'Laporan Kredit');
+        XLSX.writeFile(workbook, 'fery-credith-laporan.xlsx');
+      } else {
+        alert('Pustaka XLSX belum termuat (periksa koneksi internet). Mengunduh format kompatibel sebagai gantinya.');
+        const headers = Object.keys(rowsData[0]);
+        const csvLines = [headers.join(',')].concat(
+          rowsData.map(function(row) {
+            return headers.map(function(h) {
+              const val = String(row[h] !== undefined ? row[h] : '').replace(/"/g, '""');
+              return '"' + val + '"';
+            }).join(',');
+          })
+        );
+        const blob = new Blob(['\ufeff', csvLines.join('\n')], { type: 'text/csv;charset=utf-8;' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = 'fery-credith-laporan.csv';
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        setTimeout(function() { URL.revokeObjectURL(url); }, 1000);
+      }
+    }
+
+    function openModal(id) {
+      const m = document.getElementById(id);
+      m.classList.remove('hidden');
+      m.classList.add('flex');
+    }
+
+    function closeModal(id) {
+      const m = document.getElementById(id);
+      m.classList.add('hidden');
+      m.classList.remove('flex');
     }
   </script>
 </body>
+</html>
+  </body>
 </html>
